@@ -13,10 +13,15 @@ export class StartGate {
     this.left = everyoneReady ? this.left - dt : COUNTDOWN;
   }
 
+  /** Still missing a player, so the countdown hasn't begun. */
+  get waiting(): boolean {
+    return this.left === COUNTDOWN;
+  }
+
   /** What to show in the middle of the screen. */
   get message(): string {
     if (this.started) return "";
-    if (this.left === COUNTDOWN) return "Waiting for both players";
+    if (this.waiting) return "Waiting for both players";
     return String(Math.ceil(this.left));
   }
 }

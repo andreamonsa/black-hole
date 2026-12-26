@@ -11,7 +11,8 @@
       :root { --player: #8892b0; }
       html, body {
         position: fixed; inset: 0; margin: 0; overflow: hidden;
-        background: #05070f; color: #c9d1e6;
+        color: rgba(255, 255, 255, 0.8);
+        background: radial-gradient(circle at 50% 120%, #1a2233, #07090e 55%, #000);
         font: 15px -apple-system, system-ui, sans-serif;
         /* Stop Safari from scrolling, zooming or selecting text. */
         touch-action: none; user-select: none; -webkit-user-select: none;
@@ -19,24 +20,35 @@
       }
       #status {
         position: fixed; left: 0; right: 0; text-align: center;
-        top: calc(env(safe-area-inset-top) + 12px);
+        top: calc(env(safe-area-inset-top) + 12px); font-variant-numeric: tabular-nums;
       }
       #status b { color: var(--player); }
       .half {
         position: fixed; top: 0; bottom: 0; width: 50%;
       }
-      #left { left: 0; border-right: 1px solid #1c2338; box-sizing: border-box; }
+      #left { left: 0; border-right: 0.5px solid rgba(255, 255, 255, 0.14); box-sizing: border-box; }
       #right { right: 0; }
       .stick {
         position: fixed; width: 140px; height: 140px; margin: -70px 0 0 -70px;
-        border: 2px solid var(--player); border-radius: 50%;
+        border: 0.5px solid rgba(255, 255, 255, 0.4); border-radius: 50%;
+        background: rgba(255, 255, 255, 0.08);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45),
+          inset 0 -1px 2px rgba(255, 255, 255, 0.12);
         box-sizing: border-box; pointer-events: none;
         /* Resting place. It moves under your thumb while you hold it. */
-        top: 58%; opacity: 0.35;
+        top: 58%; opacity: 0.45;
       }
       #thrust-stick { left: 25%; }
       #look-stick { left: 75%; }
-      .stick.held { opacity: 1; }
+      .stick.held { opacity: 1; background: rgba(255, 255, 255, 0.14); }
+      .stick.held .knob { box-shadow: 0 0 24px var(--player); }
+      .stick::after {
+        position: absolute; top: 152px; left: 0; right: 0; text-align: center;
+        font-size: 13px; color: rgba(255, 255, 255, 0.8);
+      }
+      #thrust-stick::after { content: "Move"; }
+      #look-stick::after { content: "Look"; }
+      .stick.held::after { content: none; }
       .knob {
         position: absolute; left: 50%; top: 50%; width: 60px; height: 60px;
         margin: -30px 0 0 -30px; border-radius: 50%; background: var(--player);

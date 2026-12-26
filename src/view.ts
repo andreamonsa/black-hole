@@ -3,7 +3,8 @@ import type { Stick } from "./stick";
 
 const TURN_SPEED = 1.5; // radians per second
 const MAX_PITCH = THREE.MathUtils.degToRad(80); // stop before straight up/down
-const CAMERA_OFFSET = new THREE.Vector3(0, 3, 11); // above and behind the ship
+const CAMERA_OFFSET = new THREE.Vector3(0, 4.2, 11.5); // above and behind the ship
+const CAMERA_TILT = -0.13; // looks slightly down, so the wings are visible
 
 /** Where a player is looking: yaw is left/right, pitch is up/down. */
 export class View {
@@ -34,6 +35,7 @@ export class View {
   /** Puts the camera behind the ship. */
   follow(ship: THREE.Object3D, camera: THREE.Camera) {
     camera.quaternion.copy(ship.quaternion);
+    camera.rotateX(CAMERA_TILT);
     camera.position
       .copy(CAMERA_OFFSET)
       .applyQuaternion(ship.quaternion)

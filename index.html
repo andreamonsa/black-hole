@@ -5,67 +5,151 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Black Hole</title>
     <style>
-      body { margin: 0; overflow: hidden; background: #000; }
+      :root {
+        --p1: #6cb2ff; /* the shuttle's blue flames */
+        --p2: #ff8a3c; /* the fighter's orange flames */
+      }
+      body {
+        margin: 0; overflow: hidden; background: #000; color: #fff;
+        font: 500 15px -apple-system, system-ui, sans-serif;
+      }
       canvas { display: block; }
-      /* The line between the two players' views. */
-      #divider { position: fixed; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: #39415a; }
-      #message {
-        position: fixed; top: 38%; left: 0; right: 0; text-align: center;
-        color: #fff; font: 600 32px -apple-system, system-ui, sans-serif;
-        text-shadow: 0 0 12px #000, 0 0 4px #000;
+      .p1 { color: var(--p1); }
+      .p2 { color: var(--p2); }
+
+      /* Clear glass: blurs what's behind it, with light catching the edges. */
+      .glass {
+        background: rgba(38, 42, 52, 0.42);
+        -webkit-backdrop-filter: blur(14px) saturate(1.6);
+        backdrop-filter: blur(14px) saturate(1.6);
+        border: 0.5px solid rgba(255, 255, 255, 0.35); box-sizing: border-box;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45),
+          inset 0 -1px 2px rgba(255, 255, 255, 0.12);
       }
+
+      #divider { position: fixed; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: #000; }
+
       #score {
-        position: fixed; top: 16px; left: 0; right: 0; text-align: center;
-        color: #fff; font: 600 28px -apple-system, system-ui, sans-serif;
-        text-shadow: 0 0 6px #000;
+        position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+        padding: 8px 24px 9px; border-radius: 26px; text-align: center;
+        font-size: 26px; font-variant-numeric: tabular-nums;
       }
-      #level { font-size: 14px; font-weight: 400; color: #c9d1e6; }
-      .p1 { color: #5aa9ff; }
-      .p2 { color: #ffd24d; }
-      .notice {
-        position: fixed; bottom: 42px; width: 50%; text-align: center;
-        color: #ff9d8a; font: 600 20px -apple-system, system-ui, sans-serif;
-        text-shadow: 0 0 6px #000;
+      #score i { font-style: normal; opacity: 0.5; padding: 0 6px; }
+      #level { font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+
+      #message {
+        position: fixed; top: 34%; left: 50%; transform: translateX(-50%);
+        padding: 16px 30px; border-radius: 30px; text-align: center;
+        font-size: 24px; line-height: 1.4; white-space: pre-line;
       }
-      #notice-1 { left: 0; }
-      #notice-2 { right: 0; }
-      .fuel {
-        position: fixed; bottom: 20px; width: 200px; height: 10px;
-        margin-left: -101px; border: 1px solid #c9d1e6; border-radius: 6px;
-        overflow: hidden; background: rgba(8, 12, 26, 0.7);
+      #message:empty, .notice:empty { display: none; }
+      #message.count {
+        top: 24%; padding: 0; background: none; border: 0; box-shadow: none;
+        backdrop-filter: none; -webkit-backdrop-filter: none;
+        font-size: 150px; font-weight: 200; text-shadow: 0 0 40px #000;
       }
-      .fuel div { height: 100%; background: #5dff9b; transform-origin: left; }
-      .fuel div.low { background: #ff6b5a; }
+
       .map {
-        position: fixed; top: 16px; width: 220px; height: 220px;
+        position: fixed; top: 18px; width: 200px; height: 200px;
+        border-radius: 50%; overflow: hidden;
       }
-      #map-1 { left: 16px; }
-      #map-2 { right: 16px; }
+      .map canvas { width: 100%; height: 100%; }
+      #map-1 { left: 18px; }
+      #map-2 { right: 18px; }
+
+      .fuel {
+        position: fixed; bottom: 22px; width: 220px; height: 40px;
+        margin-left: -110px; padding: 0 16px 0 14px; border-radius: 20px;
+        display: flex; align-items: center; gap: 10px;
+      }
+      .fuel div { flex: 1; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); }
+      .fuel b {
+        display: block; height: 100%; border-radius: 4px; background: #fff;
+        box-shadow: 0 0 9px rgba(190, 220, 255, 0.9);
+      }
+      .fuel span { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+      .fuel.low b { background: #ff9f0a; box-shadow: 0 0 9px rgba(255, 159, 10, 0.9); }
+      .fuel.low svg { color: #ff9f0a; }
+      .fuel.refilled { animation: refilled 0.7s ease-out; }
+      @keyframes refilled { from { background: rgba(150, 200, 255, 0.75); transform: scale(1.1); } }
+
+      .notice {
+        position: fixed; bottom: 76px; transform: translateX(-50%);
+        padding: 8px 18px; border-radius: 18px; white-space: nowrap;
+      }
+
+      /* A crash lights up that player's half for a moment. */
+      .flash { position: fixed; top: 0; bottom: 0; width: 50%; opacity: 0; pointer-events: none; }
+      .flash.on {
+        animation: flash 0.9s ease-out;
+        background: radial-gradient(circle at 50% 62%, #fff, #ff9a3d 25%, #7a1d00 60%, #000);
+      }
+      @keyframes flash { from { opacity: 1; } }
+
       .join {
-        position: fixed; top: 252px; width: 170px; text-align: center;
-        color: #c9d1e6; font: 14px -apple-system, system-ui, sans-serif;
+        position: fixed; top: 23%; transform: translateX(-50%); width: 218px;
+        padding: 18px; border-radius: 30px; text-align: center;
       }
-      .join[hidden] { display: none; }
-      .join canvas { border-radius: 8px; margin-bottom: 6px; }
-      #join-1 { left: 16px; }
-      #join-2 { right: 16px; }
+      .join canvas { border-radius: 16px; margin: 12px auto; }
+      .join p { margin: 0; }
+      .join .ready { display: none; font-size: 22px; padding: 78px 0; }
+      .join.connected canvas, .join.connected .scan { display: none; }
+      .join.connected .ready { display: block; }
+
+      #title { position: fixed; top: 7%; left: 0; right: 0; text-align: center; text-shadow: 0 0 30px #000; }
+      #title h1 { margin: 0; font-size: 64px; font-weight: 200; letter-spacing: 0.32em; text-indent: 0.32em; }
+      #title p { margin: 8px 0 0; font-size: 17px; color: rgba(255, 255, 255, 0.75); }
+      #hint { position: fixed; bottom: 26px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.7); }
+
+      /* The start screen shows the title and QR codes, the game everything else. */
+      body.lobby :is(#divider, #score, .map, .fuel) { display: none; }
+      body:not(.lobby) :is(#title, #hint) { display: none; }
+      /* While playing, a code only comes back if that player's phone drops out. */
+      body:not(.lobby) .join { top: 236px; transform: none; }
+      body:not(.lobby) #join-1 { left: 18px !important; }
+      body:not(.lobby) #join-2 { left: auto !important; right: 18px; }
+      body:not(.lobby) .join:is(.connected, :not(.seen)) { display: none; }
     </style>
   </head>
-  <body>
+  <body class="lobby">
     <div id="divider"></div>
-    <div id="score">
-      <span class="p1" id="score-1">0</span> – <span class="p2" id="score-2">0</span>
+    <div class="flash" id="flash-1" style="left: 0"></div>
+    <div class="flash" id="flash-2" style="right: 0"></div>
+
+    <div id="title">
+      <h1>BLACK HOLE</h1>
+      <p>Feel the pull. Find it first.</p>
+    </div>
+    <div id="hint">No phones? Press Space to play with the keyboard</div>
+
+    <div class="glass" id="score">
+      <span class="p1" id="score-1">0</span><i>–</i><span class="p2" id="score-2">0</span>
       <div id="level"></div>
     </div>
-    <div id="message"></div>
-    <canvas class="map" id="map-1"></canvas>
-    <canvas class="map" id="map-2"></canvas>
-    <div class="fuel" style="left: 25%"><div id="fuel-1"></div></div>
-    <div class="fuel" style="left: 75%"><div id="fuel-2"></div></div>
-    <div class="notice" id="notice-1"></div>
-    <div class="notice" id="notice-2"></div>
-    <div class="join" id="join-1" hidden><canvas></canvas>Player 1: scan to play</div>
-    <div class="join" id="join-2" hidden><canvas></canvas>Player 2: scan to play</div>
+    <div class="glass" id="message"></div>
+
+    <div class="map glass" id="map-1"><canvas></canvas></div>
+    <div class="map glass" id="map-2"><canvas></canvas></div>
+
+    <div class="fuel glass" id="fuel-1" style="left: 25%">
+      <svg width="13" height="19" viewBox="0 0 12 18"><path d="M7.6.8 1 10.2c-.2.3 0 .7.4.7h3.4L3.6 16.6c-.1.6.6.9 1 .4L11 8c.2-.3 0-.7-.4-.7H7.3L8.6 1.4C8.7.8 8 .4 7.6.8Z" fill="currentColor" /></svg>
+      <div><b></b></div><span></span>
+    </div>
+    <div class="fuel glass" id="fuel-2" style="left: 75%">
+      <svg width="13" height="19" viewBox="0 0 12 18"><path d="M7.6.8 1 10.2c-.2.3 0 .7.4.7h3.4L3.6 16.6c-.1.6.6.9 1 .4L11 8c.2-.3 0-.7-.4-.7H7.3L8.6 1.4C8.7.8 8 .4 7.6.8Z" fill="currentColor" /></svg>
+      <div><b></b></div><span></span>
+    </div>
+    <div class="notice glass" id="notice-1" style="left: 25%"></div>
+    <div class="notice glass" id="notice-2" style="left: 75%"></div>
+
+    <div class="join glass" id="join-1" style="left: 25%">
+      <p class="p1">Player 1</p><canvas></canvas>
+      <p class="scan">Scan to play</p><p class="ready">Ready</p>
+    </div>
+    <div class="join glass" id="join-2" style="left: 75%">
+      <p class="p2">Player 2</p><canvas></canvas>
+      <p class="scan">Scan to play</p><p class="ready">Ready</p>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

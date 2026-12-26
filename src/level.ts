@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { gravityAt, type Body } from "./gravity";
+import { PLANET_KINDS } from "./planetKinds";
 import { seededRandom, type Random } from "./random";
 
 /**
@@ -22,11 +23,9 @@ const SEARCH_SPEED = 40;
 /** Closer than this, starting a few units nearer would be a real advantage. */
 const MIN_DISTANCE = 250;
 
-const PLANET_COLORS = [0xc9713f, 0x6f8fbf, 0x9a86b8, 0x7fa886, 0xb8a16a];
-
 export interface PlanetPlan extends Body {
   radius: number;
-  color: number;
+  kind: number; // which of the PLANET_KINDS
 }
 
 export interface LevelPlan {
@@ -34,7 +33,7 @@ export interface LevelPlan {
   targetTime: number;
   planets: PlanetPlan[];
   hole: Body;
-  /** Brightness of the ring around the hole, from 0 to 1. */
+  /** Brightness of the hot gas around the hole, from 0 to 1. */
   glow: number;
 }
 
@@ -46,7 +45,7 @@ export function generateLevel(seed: number, level: number): LevelPlan {
 
   // Try random layouts until one passes every check.
   for (let attempt = 0; attempt < 1000; attempt++) {
-    const planets = placePlanets(random, 2 + level);
+    const planets = placePlanets(random, 2 + level, level);
     const hole: Body = {
       position: randomPlace(random),
       // Newton again: the pull that is just noticeable at distance `reach`.
@@ -112,7 +111,7 @@ export function reachFrom(place: Vector3, gm: number, planets: Body[]): number {
   return Math.sqrt(gm / needed); // strength = gm / distance^2, turned around
 }
 
-function placePlanets(random: Random, count: number): PlanetPlan[] {
+function placePlanets(random: Random, count: number, firstKind: number): PlanetPlan[] {
   const planets: PlanetPlan[] = [];
   while (planets.length < count) {
     const radius = 12 + random() * 16;
@@ -125,7 +124,8 @@ function placePlanets(random: Random, count: number): PlanetPlan[] {
       position,
       radius,
       gm: 1.5 * radius ** 3, // same material, so mass grows with volume
-      color: PLANET_COLORS[planets.length % PLANET_COLORS.length],
+      // All different until we run out, so planets work as landmarks.
+      kind: (firstKind + planets.length) % PLANET_KINDS.length,
     });
   }
   return planets;

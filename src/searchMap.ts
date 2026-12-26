@@ -27,6 +27,7 @@ export class SearchMap {
   private readonly explored: CanvasRenderingContext2D;
   private readonly found = new Set<Planet>();
   private readonly foundFuel = new Set<THREE.Object3D>();
+  private readonly bolt = drawBolt();
 
   constructor(canvas: HTMLCanvasElement, private readonly color: string) {
     canvas.width = canvas.height = SIZE;
@@ -50,7 +51,7 @@ export class SearchMap {
     canisters: THREE.Object3D[],
   ) {
     const radius = checkedRadius(ship.y, reachFrom(ship, holeGm, planets));
-    this.explored.fillStyle = this.color;
+    this.explored.fillStyle = "#ffffff";
     circle(this.explored, ship, radius);
     const inside = ({ position }: { position: THREE.Vector3 }) =>
       Math.hypot(position.x - ship.x, position.z - ship.z) < radius;
@@ -58,58 +59,87 @@ export class SearchMap {
     for (const c of canisters) if (inside(c)) this.foundFuel.add(c);
   }
 
+  /** The glass and the round shape come from the page's CSS. */
   draw(ship: THREE.Object3D, canisters: THREE.Object3D[]) {
     const { picture } = this;
     picture.clearRect(0, 0, SIZE, SIZE);
-
-    // Everything below stays inside the round map.
-    picture.save();
-    picture.beginPath();
-    picture.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, 2 * Math.PI);
-    picture.clip();
-    picture.fillStyle = "rgba(8, 12, 26, 0.85)";
+    picture.fillStyle = "rgba(8, 12, 20, 0.45)";
     picture.fillRect(0, 0, SIZE, SIZE);
-    picture.globalAlpha = 0.35;
+    picture.globalAlpha = 0.34;
     picture.drawImage(this.explored.canvas, 0, 0);
     picture.globalAlpha = 1;
 
+    picture.lineWidth = 2;
+    picture.strokeStyle = "rgba(255, 255, 255, 0.13)"; // rings, to judge distance
+    for (const share of [1 / 3, 2 / 3]) {
+      ring(picture, SIZE / 2, SIZE / 2, (share * SIZE) / 2);
+    }
     for (const planet of this.found) {
       picture.fillStyle = planet.color;
       circle(picture, planet.position, planet.radius);
+      picture.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      picture.stroke();
     }
-    picture.fillStyle = "#5dff9b";
+    picture.strokeStyle = "rgba(255, 255, 255, 0.8)"; // the start, where crashes send you back
+    ring(picture, toMap(START.x), toMap(START.z), 6);
     for (const canister of canisters) {
-      if (this.foundFuel.has(canister)) circle(picture, canister.position, 11);
+      if (!this.foundFuel.has(canister)) continue;
+      const { x, z } = canister.position;
+      picture.drawImage(this.bolt, toMap(x) - BOLT / 2, toMap(z) - BOLT / 2);
     }
-    picture.strokeStyle = "#c9d1e6"; // the start, where crashes send you back
-    picture.lineWidth = 2;
-    picture.strokeRect(toMap(START.x) - 5, toMap(START.z) - 5, 10, 10);
     this.drawShip(ship);
-    picture.restore();
-
-    picture.strokeStyle = "#39415a";
-    picture.lineWidth = 3;
-    picture.beginPath();
-    picture.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, 2 * Math.PI);
-    picture.stroke();
   }
 
-  /** An arrowhead that points where the ship is facing. */
+  /** A dot in the player's colour, with a beam towards where the ship faces. */
   private drawShip(ship: THREE.Object3D) {
-    const { picture } = this;
+    const { picture, color } = this;
     const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
     picture.save();
     picture.translate(toMap(ship.position.x), toMap(ship.position.z));
     picture.rotate(Math.atan2(ahead.x, -ahead.z));
-    picture.fillStyle = "#ffffff";
+    const beam = picture.createLinearGradient(0, 0, 0, -60);
+    beam.addColorStop(0, `${color}b0`); // the last two digits are transparency
+    beam.addColorStop(1, `${color}00`);
+    picture.fillStyle = beam;
     picture.beginPath();
-    picture.moveTo(0, -13);
-    picture.lineTo(9, 10);
-    picture.lineTo(0, 5);
-    picture.lineTo(-9, 10);
+    picture.moveTo(0, 0);
+    picture.lineTo(-28, -60);
+    picture.lineTo(28, -60);
     picture.fill();
+    for (const [radius, fill] of [[13, "#ffffff"], [9, color]] as const) {
+      picture.fillStyle = fill;
+      picture.beginPath();
+      picture.arc(0, 0, radius, 0, 2 * Math.PI);
+      picture.fill();
+    }
     picture.restore();
   }
+}
+
+const BOLT = 48; // pixels, including its glow
+
+/** Drawn once and then copied, because drawing glows every frame is slow. */
+function drawBolt(): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = BOLT;
+  const on = canvas.getContext("2d")!;
+  on.translate(BOLT / 2, BOLT / 2);
+  on.shadowColor = "#6fb0ff";
+  on.shadowBlur = 14;
+  on.fillStyle = "#ffffff";
+  on.beginPath();
+  for (const [x, y] of [[4, -13], [-8, 1.5], [-1, 1.5], [-4, 13], [8, -2.5], [1, -2.5]]) {
+    on.lineTo(x, y);
+  }
+  on.fill();
+  on.fill(); // twice, for a stronger glow
+  return canvas;
+}
+
+function ring(on: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  on.beginPath();
+  on.arc(x, y, radius, 0, 2 * Math.PI);
+  on.stroke();
 }
 
 /** From a place in the world (x or z) to a pixel on the map. */

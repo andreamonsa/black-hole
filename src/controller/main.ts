@@ -9,7 +9,7 @@ const query = new URLSearchParams(location.search);
 const player = query.get("player") === "2" ? 2 : 1;
 document.documentElement.style.setProperty(
   "--player",
-  player === 1 ? "#5aa9ff" : "#ffd24d", // same colours as the ships
+  player === 1 ? "#6cb2ff" : "#ff8a3c", // same colours as the ships' flames
 );
 
 const statusText = document.querySelector<HTMLElement>("#status")!;

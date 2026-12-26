@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BlackHole } from "./blackHole";
+import { createGlow } from "./glow";
 import { randomPlace, START } from "./level";
 import type { Planet } from "./planet";
 import { seededRandom, type Random } from "./random";
@@ -109,27 +110,29 @@ export class FuelField {
   }
 }
 
-// Every canister looks the same, so they all share one shape and material.
-const shape = new THREE.CapsuleGeometry(1.6, 3.2, 6, 12);
+// Every bolt looks the same, so they all share one shape and material.
+const outline = [[0.32, 1], [-0.62, -0.12], [-0.08, -0.12], [-0.38, -1], [0.62, 0.22], [0.08, 0.22]];
+const shape = new THREE.ExtrudeGeometry(
+  new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))),
+  { depth: 0.16, bevelSize: 0.09, bevelThickness: 0.09, bevelSegments: 3 },
+).translate(0, 0, -0.08).scale(3, 3, 3);
 const shell = new THREE.MeshStandardMaterial({
-  color: 0x3ddc84,
-  emissive: 0x1f8f50,
+  color: 0xf4f6ff,
+  roughness: 0.1,
+  emissive: 0xcfe2ff,
+  emissiveIntensity: 1.5,
 });
-const beaconShape = new THREE.BufferGeometry().setAttribute(
-  "position",
-  new THREE.Float32BufferAttribute([0, 0, 0], 3),
-);
-// A light that stays the same size on screen, so it's visible from afar.
-const beacon = new THREE.PointsMaterial({
-  color: 0x5dff9b,
-  size: 5,
-  sizeAttenuation: false,
-});
+// Blue, because the black hole's gas is orange. The last number is the smallest
+// size they may appear, so you can spot fuel from across the map.
+const halos = [
+  { color: 0xa8ccff, size: 9, strength: 0.6, least: 0.014 },
+  { color: 0x3d8bff, size: 22, strength: 0.55, least: 0.035 },
+];
+const templates = halos.map((h) => createGlow(h.color, h.size, h.strength, h.least));
 
 function createCanister(): THREE.Object3D {
   const canister = new THREE.Group();
-  const body = new THREE.Mesh(shape, shell);
-  body.rotation.z = 0.5;
-  canister.add(body, new THREE.Points(beaconShape, beacon));
+  const copies = templates.map((glow) => glow.clone()); // clones share materials
+  canister.add(new THREE.Mesh(shape, shell), ...copies);
   return canister;
 }

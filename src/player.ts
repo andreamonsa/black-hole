@@ -6,7 +6,7 @@ import { availablePush, burn, refill } from "./fuel";
 import { MAP_HEIGHT, MAP_RADIUS } from "./level";
 import { brakeFrom, keepInside, move, thrustFrom, touches, type Moving } from "./movement";
 import type { Planet } from "./planet";
-import { createShip } from "./ship";
+import { SHIPS, type ShipModel, type ShipName } from "./ships";
 import { View } from "./view";
 
 // How far the ship leans into a turn at full stick, in radians.
@@ -27,7 +27,7 @@ export class Player {
   /** Position and heading: what the physics and the camera use. */
   readonly ship = new THREE.Group();
   /** What you see. It leans inside `ship`, so looks never affect flying. */
-  private readonly model: THREE.Group;
+  private readonly model: ShipModel;
   readonly camera = new THREE.PerspectiveCamera(
     60, // vertical field of view, in degrees
     1, // aspect ratio, set when the window size is known
@@ -39,20 +39,24 @@ export class Player {
   readonly dust: Dust;
   /** From 0 (empty) to 1 (full). */
   fuel = 1;
+  /** Counts crashes, so the screen can react to a new one. */
+  crashes = 0;
   private crashNotice = 0;
+  private power = 0; // how strongly the engine burns, for the flames
+  private time = 0;
   private readonly view = new View();
   private readonly flight: Moving;
 
   constructor(
-    color: number,
+    shipName: ShipName,
     private readonly controls: Controls,
     private readonly start: THREE.Vector3,
     layer: number,
   ) {
     this.dust = new Dust(layer);
     this.camera.layers.enable(layer);
-    this.model = createShip(color);
-    this.ship.add(this.model);
+    this.model = SHIPS[shipName]();
+    this.ship.add(this.model.group);
     // Sharing the position means moving the flight also moves the drawn ship.
     this.flight = { position: this.ship.position, velocity: new THREE.Vector3() };
     this.respawn();
@@ -68,6 +72,7 @@ export class Player {
     this.view.aim(this.ship);
     this.lean(look, dt);
     const found = flying && this.fly(planets, hole, dt);
+    this.burnEngine(flying, dt);
     this.view.follow(this.ship, this.camera);
     this.dust.update(this.ship.position);
     return found;
@@ -88,6 +93,7 @@ export class Player {
       if (planets.some((planet) => touches(this.flight, planet))) {
         this.respawn();
         this.crashNotice = CRASH_NOTICE;
+        this.crashes++;
         break;
       }
       atEdge = keepInside(this.flight, EDGE, CEILING);
@@ -101,12 +107,20 @@ export class Player {
 
   /** Tilts the drawn ship towards the turn, smoothly rather than at once. */
   private lean(look: Stick, dt: number) {
-    const { rotation } = this.model;
+    const { rotation } = this.model.group;
     const ease = (from: number, to: number) =>
       THREE.MathUtils.damp(from, to, LEAN_SPEED, dt);
     rotation.x = ease(rotation.x, look.y * LEAD);
     rotation.y = ease(rotation.y, -look.x * LEAD);
     rotation.z = ease(rotation.z, -look.x * BANK);
+  }
+
+  private burnEngine(flying: boolean, dt: number) {
+    const push = flying ? availablePush(this.controls.thrust(), this.fuel) : { x: 0, y: 0 };
+    const wanted = Math.min(1, Math.hypot(push.x, push.y));
+    this.power = THREE.MathUtils.damp(this.power, wanted, LEAN_SPEED, dt);
+    this.time += dt;
+    this.model.setPower(this.power, this.time);
   }
 
   collect(canisters: number) {
