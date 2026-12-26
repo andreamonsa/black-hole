@@ -4,10 +4,10 @@ import { generateLevel } from "./level";
 
 const fromAfar = (level: number) => brightness(generateLevel(1, level).glow, 0);
 
-test("the hole is easy to see on level 1 and hidden from level 3 on", () => {
-  expect(fromAfar(1)).toBe(1);
-  expect(fromAfar(2)).toBeLessThan(0.1);
-  expect(fromAfar(3)).toBeLessThan(0.01);
+test("the hole is faint on level 1 and hidden from level 2 on", () => {
+  expect(fromAfar(1)).toBeGreaterThan(0.01);
+  expect(fromAfar(1)).toBeLessThan(0.1);
+  expect(fromAfar(2)).toBeLessThan(0.01);
 });
 
 test("on every level the hole lights up once you are close", () => {

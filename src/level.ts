@@ -20,6 +20,14 @@ export const NOTICEABLE_SHARE = 0.3;
 /** Roughly how fast someone searches, in units per second. Also a guess. */
 const SEARCH_SPEED = 40;
 
+/** The first level starts at this difficulty; 1 turned out to be too easy. */
+const FIRST_DIFFICULTY = 2;
+
+/** Farthest to the left or right of straight ahead that a hole can be. */
+const WIDEST_ANGLE = (78 * Math.PI) / 180;
+/** Each hole is at least this far from the one before. */
+export const MOVES_AT_LEAST = 200;
+
 /** Closer than this, starting a few units nearer would be a real advantage. */
 const MIN_DISTANCE = 250;
 
@@ -37,22 +45,32 @@ export interface LevelPlan {
   glow: number;
 }
 
-/** Makes the same level every time for the same seed and level number. */
-export function generateLevel(seed: number, level: number): LevelPlan {
+/**
+ * Makes the same level every time for the same seed, level number and
+ * `previousHole`: where the last hole was, so players can't just go back there.
+ */
+export function generateLevel(
+  seed: number,
+  level: number,
+  previousHole?: Vector3,
+): LevelPlan {
+  const difficulty = level - 1 + FIRST_DIFFICULTY;
   const random = seededRandom(seed + level * 7919);
-  const targetTime = 40 * 1.2 ** (level - 1); // 40, 48, 58, 69, 83 seconds
+  const targetTime = 40 * 1.2 ** (difficulty - 1); // 48, 58, 69, 83, 100 seconds
   const reach = holeReach(targetTime);
 
   // Try random layouts until one passes every check.
   for (let attempt = 0; attempt < 1000; attempt++) {
-    const planets = placePlanets(random, 2 + level, level);
+    const planets = placePlanets(random, 2 + difficulty, difficulty);
     const hole: Body = {
-      position: randomPlace(random),
+      position: holePlace(random),
       // Newton again: the pull that is just noticeable at distance `reach`.
       gm: NOTICEABLE * reach ** 2,
     };
-    if (isFair(hole, planets, reach) && standsOut(hole, planets, reach, random)) {
-      return { targetTime, planets, hole, glow: 0.5 * 0.2 ** (level - 1) };
+    const moved =
+      !previousHole || hole.position.distanceTo(previousHole) > MOVES_AT_LEAST;
+    if (moved && isFair(hole, planets, reach) && standsOut(hole, planets, reach, random)) {
+      return { targetTime, planets, hole, glow: 0.5 * 0.2 ** (difficulty - 1) };
     }
   }
   throw new Error(`No valid level for seed ${seed}, level ${level}`);
@@ -129,6 +147,30 @@ function placePlanets(random: Random, count: number, firstKind: number): PlanetP
     });
   }
   return planets;
+}
+
+/**
+ * A place for the hole, equally likely in every direction AS SEEN FROM THE
+ * START. Spreading holes evenly over the map sounds fairer, but ships start at
+ * the edge facing the middle, so half of the holes ended up straight ahead.
+ */
+function holePlace(random: Random): Vector3 {
+  const angle = WIDEST_ANGLE * (2 * random() - 1); // 0 is straight ahead
+  // Distance from the start to the edge of the map in this direction.
+  const edge = MAP_RADIUS * 0.9;
+  const start = START.z;
+  const farthest =
+    start * Math.cos(angle) + Math.sqrt(edge ** 2 - (start * Math.sin(angle)) ** 2);
+  // The square root again: farther out there is more room, so more holes.
+  const nearest = Math.min(MIN_DISTANCE, farthest);
+  const distance = Math.sqrt(
+    nearest ** 2 + random() * (farthest ** 2 - nearest ** 2),
+  );
+  return new Vector3(
+    START.x + distance * Math.sin(angle),
+    MAP_HEIGHT * (2 * random() - 1),
+    START.z - distance * Math.cos(angle),
+  );
 }
 
 /** Evenly spread over the disc. Without sqrt, points would crowd the centre. */

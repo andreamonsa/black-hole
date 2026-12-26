@@ -84,7 +84,8 @@ function startLevel() {
   for (const old of [...planets.map((planet) => planet.mesh), hole?.mesh]) {
     if (old) remove(old);
   }
-  const plan = generateLevel(seed, match.level);
+  const lastHole = match.level > 1 ? hole?.position : undefined;
+  const plan = generateLevel(seed, match.level, lastHole);
   planets = plan.planets.map((p) => createPlanet(p.position, p.radius, p.gm, p.kind));
   hole = new BlackHole(plan);
   // Its own seed, so changing the fuel never changes the planets.
