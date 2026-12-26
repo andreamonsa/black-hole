@@ -1,0 +1,143 @@
+import { Vector3 } from "three";
+import { gravityAt, type Body } from "./gravity";
+import { seededRandom, type Random } from "./random";
+
+/**
+ * The world is a wide, thin disc, like a real solar system. Being thin matters
+ * for the players' maps: a flat map can't show whether you missed something far
+ * above or below you, so nothing is ever far above or below.
+ */
+export const MAP_RADIUS = 500;
+export const MAP_HEIGHT = 40; // objects sit at most this far above or below 0
+/** Where the ships start: near the edge, looking across the whole map. */
+export const START = new Vector3(0, 0, 400);
+
+/** The weakest pull we expect a player to notice. A guess: tune by playing. */
+export const NOTICEABLE = 2;
+/** Near a planet, the hole must pull at least this share as hard to stand out. */
+export const NOTICEABLE_SHARE = 0.3;
+/** Roughly how fast someone searches, in units per second. Also a guess. */
+const SEARCH_SPEED = 40;
+
+/** Closer than this, starting a few units nearer would be a real advantage. */
+const MIN_DISTANCE = 250;
+
+const PLANET_COLORS = [0xc9713f, 0x6f8fbf, 0x9a86b8, 0x7fa886, 0xb8a16a];
+
+export interface PlanetPlan extends Body {
+  radius: number;
+  color: number;
+}
+
+export interface LevelPlan {
+  /** How long the search should take, in seconds. */
+  targetTime: number;
+  planets: PlanetPlan[];
+  hole: Body;
+  /** Brightness of the ring around the hole, from 0 to 1. */
+  glow: number;
+}
+
+/** Makes the same level every time for the same seed and level number. */
+export function generateLevel(seed: number, level: number): LevelPlan {
+  const random = seededRandom(seed + level * 7919);
+  const targetTime = 40 * 1.2 ** (level - 1); // 40, 48, 58, 69, 83 seconds
+  const reach = holeReach(targetTime);
+
+  // Try random layouts until one passes every check.
+  for (let attempt = 0; attempt < 1000; attempt++) {
+    const planets = placePlanets(random, 2 + level);
+    const hole: Body = {
+      position: randomPlace(random),
+      // Newton again: the pull that is just noticeable at distance `reach`.
+      gm: NOTICEABLE * reach ** 2,
+    };
+    if (isFair(hole, planets, reach) && standsOut(hole, planets, reach, random)) {
+      return { targetTime, planets, hole, glow: 0.5 * 0.2 ** (level - 1) };
+    }
+  }
+  throw new Error(`No valid level for seed ${seed}, level ${level}`);
+}
+
+/**
+ * How far away the hole should be noticeable, for a search of `seconds`.
+ * Seen on the map, a searching ship paints a stripe twice as wide as the reach.
+ * The hole is found once the stripe has covered about the whole map:
+ * map area = 2 * reach * speed * seconds.
+ */
+function holeReach(seconds: number): number {
+  const mapArea = Math.PI * MAP_RADIUS ** 2;
+  return mapArea / (2 * SEARCH_SPEED * seconds);
+}
+
+/** Not noticeable from the start, and not touching a planet. */
+function isFair(hole: Body, planets: PlanetPlan[], reach: number): boolean {
+  return (
+    hole.position.distanceTo(START) > Math.max(reach * 1.5, MIN_DISTANCE) &&
+    planets.every((p) => p.position.distanceTo(hole.position) > p.radius + 80)
+  );
+}
+
+/** Is the hole's pull noticeable among the planets', from most directions? */
+function standsOut(
+  hole: Body,
+  planets: Body[],
+  reach: number,
+  random: Random,
+): boolean {
+  const samples = 50;
+  let noticed = 0;
+  for (let i = 0; i < samples; i++) {
+    const angle = 2 * Math.PI * random();
+    const place = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+      .multiplyScalar(reach * 0.8)
+      .add(hole.position);
+    if (canNotice(place, hole, planets)) noticed++;
+  }
+  return noticed / samples > 0.6;
+}
+
+export function canNotice(place: Vector3, hole: Body, planets: Body[]): boolean {
+  return place.distanceTo(hole.position) < reachFrom(place, hole.gm, planets);
+}
+
+/**
+ * How far away a hole of strength `gm` could be and still be noticed from
+ * `place`. Strong planets nearby drown it out, so there the reach is shorter.
+ */
+export function reachFrom(place: Vector3, gm: number, planets: Body[]): number {
+  const total = new Vector3();
+  for (const planet of planets) total.add(gravityAt(place, planet));
+  const needed = Math.max(NOTICEABLE, NOTICEABLE_SHARE * total.length());
+  return Math.sqrt(gm / needed); // strength = gm / distance^2, turned around
+}
+
+function placePlanets(random: Random, count: number): PlanetPlan[] {
+  const planets: PlanetPlan[] = [];
+  while (planets.length < count) {
+    const radius = 12 + random() * 16;
+    const position = randomPlace(random);
+    const clear =
+      position.distanceTo(START) > 200 &&
+      planets.every((p) => p.position.distanceTo(position) > p.radius + radius + 60);
+    if (!clear) continue;
+    planets.push({
+      position,
+      radius,
+      gm: 1.5 * radius ** 3, // same material, so mass grows with volume
+      color: PLANET_COLORS[planets.length % PLANET_COLORS.length],
+    });
+  }
+  return planets;
+}
+
+/** Evenly spread over the disc. Without sqrt, points would crowd the centre. */
+function randomPlace(random: Random): Vector3 {
+  const angle = 2 * Math.PI * random();
+  const distance = MAP_RADIUS * 0.9 * Math.sqrt(random());
+  return new Vector3(
+    distance * Math.cos(angle),
+    MAP_HEIGHT * (2 * random() - 1),
+    distance * Math.sin(angle),
+  );
+}

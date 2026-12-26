@@ -1,11 +1,18 @@
 import * as THREE from "three";
+import { BlackHole } from "./blackHole";
 import { player1Keys, player2Keys } from "./keyboard";
+import { generateLevel, START } from "./level";
+import { Match } from "./match";
 import { listenToPhones, PhoneControls, phoneOrKeys } from "./phones";
-import { createPlanet } from "./planet";
+import { createPlanet, type Planet } from "./planet";
 import { Player } from "./player";
 import { showQrCodes } from "./qr";
+import { SearchMap } from "./searchMap";
 import { createStars } from "./stars";
 import { sideBySideStart } from "./start";
+import { StartGate } from "./startGate";
+
+// ---- The world ----
 
 // The three things every 3D program needs:
 // a scene (what exists), a camera (where we look from; one per player),
@@ -21,19 +28,110 @@ const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.position.set(1, 0.6, 0.8);
 scene.add(sun, new THREE.AmbientLight(0x8899ff, 0.3));
 
-const planet = createPlanet(new THREE.Vector3(-20, 5, -120), 25, 50000, 0xc9713f);
-scene.add(planet.mesh);
+// ---- The players ----
 
-const [leftStart, rightStart] = sideBySideStart(new THREE.Vector3(), planet, 6);
 // The phones steer; the keyboard stays as a backup.
 const phones = [new PhoneControls(), new PhoneControls()];
-listenToPhones(phones, showQrCodes);
+let everyoneReady = false;
+listenToPhones(phones, (status) => {
+  showQrCodes(status);
+  everyoneReady = status.every((player) => player.connected);
+});
 
+const [leftStart, rightStart] = sideBySideStart(START, 6);
 const players = [
-  new Player(0x5aa9ff, phoneOrKeys(phones[0], player1Keys), leftStart), // blue, left half
-  new Player(0xffd24d, phoneOrKeys(phones[1], player2Keys), rightStart), // yellow, right half
+  new Player(0x5aa9ff, phoneOrKeys(phones[0], player1Keys), leftStart, 1), // blue
+  new Player(0xffd24d, phoneOrKeys(phones[1], player2Keys), rightStart, 2), // yellow
 ];
-for (const player of players) scene.add(player.ship);
+for (const player of players) scene.add(player.ship, player.dust.points);
+
+// Each player only gets what they explored themselves.
+const maps = [
+  new SearchMap(document.querySelector("#map-1")!, "#5aa9ff"),
+  new SearchMap(document.querySelector("#map-2")!, "#ffd24d"),
+];
+
+// ---- Levels and score ----
+
+const RESULT_TIME = 4; // seconds to celebrate before the next level
+
+// Open the game with ?seed=123 to play the same levels again.
+const urlSeed = new URLSearchParams(location.search).get("seed");
+let match: Match;
+let seed: number;
+let gate: StartGate;
+let planets: Planet[] = [];
+let hole: BlackHole | undefined;
+let result = ""; // shown once someone finds the hole
+let resultLeft = 0;
+
+function startMatch() {
+  match = new Match();
+  seed = urlSeed ? Number(urlSeed) || 0 : Math.floor(Math.random() * 1e6);
+  console.info(`Replay these levels with ?seed=${seed}`);
+  startLevel();
+}
+
+function startLevel() {
+  for (const old of [...planets.map((planet) => planet.mesh), hole?.mesh]) {
+    if (old) remove(old);
+  }
+  const plan = generateLevel(seed, match.level);
+  planets = plan.planets.map((p) => createPlanet(p.position, p.radius, p.gm, p.color));
+  hole = new BlackHole(plan);
+  scene.add(hole.mesh, ...planets.map((planet) => planet.mesh));
+
+  for (const player of players) player.respawn();
+  for (const map of maps) map.clear(); // a crash keeps the map; a new level doesn't
+  gate = new StartGate();
+  result = "";
+  showScore();
+}
+
+/** The graphics card doesn't free memory by itself, so we have to ask. */
+function remove(object: THREE.Object3D) {
+  scene.remove(object);
+  object.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    part.geometry.dispose();
+    part.material.dispose();
+  });
+}
+
+function endLevel(finder: number) {
+  match.award(finder);
+  showScore();
+  resultLeft = RESULT_TIME;
+  result =
+    match.winner === null
+      ? `Player ${finder + 1} found the black hole!`
+      : `Player ${finder + 1} wins the match! Press Space to play again`;
+}
+
+// Space starts without phones (for testing on the keyboard), and a new match.
+let skipPhones = false;
+window.addEventListener("keydown", (event) => {
+  if (event.code !== "Space") return;
+  if (match.winner !== null) startMatch();
+  else skipPhones = true;
+});
+
+// ---- Text on the screen ----
+
+const byId = (id: string) => document.getElementById(id)!;
+/** Only touches the page when the text really changed: that's slow work. */
+function setText(id: string, text: string) {
+  const element = byId(id);
+  if (element.textContent !== text) element.textContent = text;
+}
+
+function showScore() {
+  setText("score-1", String(match.scores[0]));
+  setText("score-2", String(match.scores[1]));
+  setText("level", `Level ${match.level}`);
+}
+
+// ---- Drawing ----
 
 function resize() {
   // Retina screens have several real pixels per CSS pixel. We cap it at 2
@@ -59,10 +157,43 @@ function render() {
   players.forEach((player, i) => {
     renderer.setViewport(i * width, 0, width, height); // where to draw
     renderer.setScissor(i * width, 0, width, height); // don't touch the rest
+    hole!.showTo(player.ship.position);
     renderer.render(scene, player.camera);
   });
 }
 
+// ---- The game loop ----
+
+/** Moves the whole game forward by `dt` seconds. */
+function update(dt: number) {
+  if (result) {
+    resultLeft -= dt;
+    if (resultLeft <= 0 && match.winner === null) startLevel(); // clears `result`
+  }
+  if (!result) gate.update(everyoneReady || skipPhones, dt);
+
+  const flying = gate.started && !result;
+  const target = hole!;
+  if (flying) target.update(dt);
+
+  // Everyone moves before we look for a finder, so player 1 has no advantage.
+  const found = players.map((player) => player.update(planets, target, flying, dt));
+  players.forEach(({ ship }, i) => {
+    if (flying) maps[i].explore(ship.position, target.gm, planets);
+    maps[i].draw(ship);
+  });
+  if (found.includes(true)) {
+    const distance = (i: number) =>
+      players[i].ship.position.distanceTo(target.position);
+    const both = found[0] && found[1];
+    endLevel(both ? (distance(0) <= distance(1) ? 0 : 1) : found.indexOf(true));
+  }
+
+  setText("message", result || gate.message);
+  players.forEach((player, i) => setText(`notice-${i + 1}`, player.notice));
+}
+
+startMatch();
 let previousTime: number | undefined;
 
 // Runs once per screen refresh. `now` is in milliseconds.
@@ -70,9 +201,6 @@ renderer.setAnimationLoop((now) => {
   const elapsed = previousTime === undefined ? 0 : (now - previousTime) / 1000;
   previousTime = now;
   // After a pause (say, a hidden tab) avoid one enormous jump.
-  const dt = Math.min(elapsed, 0.1);
-
-  // Move everyone first, then draw, so both halves show the same moment.
-  for (const player of players) player.update([planet], dt);
-  render();
+  update(Math.min(elapsed, 0.1));
+  render(); // after moving everyone, so both halves show the same moment
 });

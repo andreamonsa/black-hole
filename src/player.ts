@@ -1,47 +1,113 @@
 import * as THREE from "three";
-import type { Controls } from "./stick";
-import { hasCrashed, move, thrustFrom, type Moving } from "./movement";
+import type { Controls, Stick } from "./stick";
+import type { BlackHole } from "./blackHole";
+import { Dust } from "./dust";
+import { MAP_HEIGHT, MAP_RADIUS } from "./level";
+import { brakeFrom, keepInside, move, thrustFrom, touches, type Moving } from "./movement";
 import type { Planet } from "./planet";
 import { createShip } from "./ship";
 import { View } from "./view";
 
+// How far the ship leans into a turn at full stick, in radians.
+const BANK = 0.6; // roll, like a plane
+const LEAD = 0.3; // nose points into the turn
+const LEAN_SPEED = 7; // higher = snappier
+
+// Some room around the outermost objects.
+export const EDGE = MAP_RADIUS * 1.1;
+const CEILING = MAP_HEIGHT + 30;
+// Near the hole a ship can cross several units per frame and jump right over
+// the edge we test for. So we move in small steps, however long the frame is.
+const MAX_STEP = 1 / 240;
+const CRASH_NOTICE = 1.5; // seconds
+
 /** Everything that belongs to one player: ship, camera, view and controls. */
 export class Player {
-  readonly ship: THREE.Group;
+  /** Position and heading: what the physics and the camera use. */
+  readonly ship = new THREE.Group();
+  /** What you see. It leans inside `ship`, so looks never affect flying. */
+  private readonly model: THREE.Group;
   readonly camera = new THREE.PerspectiveCamera(
     60, // vertical field of view, in degrees
     1, // aspect ratio, set when the window size is known
     0.1, // anything closer than this isn't drawn
     5000, // anything farther than this isn't drawn
   );
+  /** What this player should be told, or an empty text. */
+  notice = "";
+  readonly dust: Dust;
+  private crashNotice = 0;
   private readonly view = new View();
   private readonly flight: Moving;
 
   constructor(
     color: number,
     private readonly controls: Controls,
-    private readonly start: Moving,
+    private readonly start: THREE.Vector3,
+    layer: number,
   ) {
-    this.ship = createShip(color);
+    this.dust = new Dust(layer);
+    this.camera.layers.enable(layer);
+    this.model = createShip(color);
+    this.ship.add(this.model);
     // Sharing the position means moving the flight also moves the drawn ship.
     this.flight = { position: this.ship.position, velocity: new THREE.Vector3() };
     this.respawn();
   }
 
-  update(planets: Planet[], dt: number) {
-    this.view.turn(this.controls.look(), dt);
+  /**
+   * Until the level starts you can look around, but nothing moves the ship.
+   * Returns true if the ship crossed the black hole's edge.
+   */
+  update(planets: Planet[], hole: BlackHole, flying: boolean, dt: number): boolean {
+    const look = this.controls.look();
+    this.view.turn(look, dt);
     this.view.aim(this.ship);
-
-    const thrust = thrustFrom(this.controls.thrust(), this.ship.quaternion);
-    move(this.flight, planets, thrust, dt);
-    if (hasCrashed(this.flight, planets)) this.respawn();
-
+    this.lean(look, dt);
+    const found = flying && this.fly(planets, hole, dt);
     this.view.follow(this.ship, this.camera);
+    this.dust.update(this.ship.position);
+    return found;
   }
 
-  private respawn() {
-    this.flight.position.copy(this.start.position);
-    this.flight.velocity.copy(this.start.velocity); // or it keeps its crash speed
+  private fly(planets: Planet[], hole: BlackHole, dt: number): boolean {
+    const stick = this.controls.thrust();
+    const thrust = thrustFrom(stick, this.ship.quaternion);
+    const bodies = [...planets, hole];
+    this.crashNotice -= dt;
+    let atEdge = false;
+
+    const steps = Math.ceil(dt / MAX_STEP);
+    for (let i = 0; i < steps; i++) {
+      move(this.flight, bodies, thrust, brakeFrom(stick), dt / steps);
+      if (touches(this.flight, hole)) return true;
+      if (planets.some((planet) => touches(this.flight, planet))) {
+        this.respawn();
+        this.crashNotice = CRASH_NOTICE;
+        break;
+      }
+      atEdge = keepInside(this.flight, EDGE, CEILING);
+    }
+    this.notice = this.crashNotice > 0 ? "Crashed" : atEdge ? "Edge of the map" : "";
+    return false;
+  }
+
+  /** Tilts the drawn ship towards the turn, smoothly rather than at once. */
+  private lean(look: Stick, dt: number) {
+    const { rotation } = this.model;
+    const ease = (from: number, to: number) =>
+      THREE.MathUtils.damp(from, to, LEAN_SPEED, dt);
+    rotation.x = ease(rotation.x, look.y * LEAD);
+    rotation.y = ease(rotation.y, -look.x * LEAD);
+    rotation.z = ease(rotation.z, -look.x * BANK);
+  }
+
+  /** Back to the start, standing still. */
+  respawn() {
+    this.notice = "";
+    this.crashNotice = 0;
+    this.flight.position.copy(this.start);
+    this.flight.velocity.set(0, 0, 0); // or it keeps its crash speed
     this.view.reset();
     this.view.aim(this.ship);
   }

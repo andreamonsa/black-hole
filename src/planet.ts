@@ -5,6 +5,7 @@ import type { Body } from "./gravity";
 export interface Planet extends Body {
   radius: number;
   mesh: THREE.Mesh;
+  color: string; // for the map, such as "#c9713f"
 }
 
 export function createPlanet(
@@ -18,5 +19,11 @@ export function createPlanet(
     new THREE.MeshStandardMaterial({ color, roughness: 0.9 }),
   );
   mesh.position.copy(position);
-  return { position: mesh.position, radius, gm, mesh };
+  return {
+    position: mesh.position,
+    radius,
+    gm,
+    mesh,
+    color: `#${new THREE.Color(color).getHexString()}`,
+  };
 }

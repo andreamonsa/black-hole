@@ -9,8 +9,33 @@
       canvas { display: block; }
       /* The line between the two players' views. */
       #divider { position: fixed; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: #39415a; }
+      #message {
+        position: fixed; top: 38%; left: 0; right: 0; text-align: center;
+        color: #fff; font: 600 32px -apple-system, system-ui, sans-serif;
+        text-shadow: 0 0 12px #000, 0 0 4px #000;
+      }
+      #score {
+        position: fixed; top: 16px; left: 0; right: 0; text-align: center;
+        color: #fff; font: 600 28px -apple-system, system-ui, sans-serif;
+        text-shadow: 0 0 6px #000;
+      }
+      #level { font-size: 14px; font-weight: 400; color: #c9d1e6; }
+      .p1 { color: #5aa9ff; }
+      .p2 { color: #ffd24d; }
+      .notice {
+        position: fixed; bottom: 32px; width: 50%; text-align: center;
+        color: #ff9d8a; font: 600 20px -apple-system, system-ui, sans-serif;
+        text-shadow: 0 0 6px #000;
+      }
+      #notice-1 { left: 0; }
+      #notice-2 { right: 0; }
+      .map {
+        position: fixed; top: 16px; width: 220px; height: 220px;
+      }
+      #map-1 { left: 16px; }
+      #map-2 { right: 16px; }
       .join {
-        position: fixed; top: 16px; width: 170px; text-align: center;
+        position: fixed; top: 252px; width: 170px; text-align: center;
         color: #c9d1e6; font: 14px -apple-system, system-ui, sans-serif;
       }
       .join[hidden] { display: none; }
@@ -21,6 +46,15 @@
   </head>
   <body>
     <div id="divider"></div>
+    <div id="score">
+      <span class="p1" id="score-1">0</span> – <span class="p2" id="score-2">0</span>
+      <div id="level"></div>
+    </div>
+    <div id="message"></div>
+    <canvas class="map" id="map-1"></canvas>
+    <canvas class="map" id="map-2"></canvas>
+    <div class="notice" id="notice-1"></div>
+    <div class="notice" id="notice-2"></div>
     <div class="join" id="join-1" hidden><canvas></canvas>Player 1: scan to play</div>
     <div class="join" id="join-2" hidden><canvas></canvas>Player 2: scan to play</div>
     <script type="module" src="/src/main.ts"></script>

@@ -4,7 +4,7 @@ const RADIUS = 70; // pixels from the centre to a full push (as in the CSS)
 
 /**
  * A stick with no fixed place: its centre is wherever the thumb lands, so you
- * never need to look down to find it.
+ * never need to look down to find it. At rest it waits, faded, in its usual spot.
  */
 export class TouchStick {
   value: Stick = RELEASED;
@@ -24,7 +24,7 @@ export class TouchStick {
     this.centerY = event.clientY;
     this.element.style.left = `${event.clientX}px`;
     this.element.style.top = `${event.clientY}px`;
-    this.element.hidden = false;
+    this.element.classList.add("held");
     this.drag(event);
   }
 
@@ -46,6 +46,8 @@ export class TouchStick {
   release() {
     this.finger = null;
     this.value = RELEASED;
-    this.element.hidden = true;
+    this.element.classList.remove("held");
+    this.element.style.left = this.element.style.top = ""; // back to the CSS spot
+    this.knob.style.transform = "";
   }
 }
