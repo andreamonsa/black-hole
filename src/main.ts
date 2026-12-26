@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BlackHole } from "./blackHole";
+import { FuelField } from "./fuel";
 import { player1Keys, player2Keys } from "./keyboard";
 import { generateLevel, START } from "./level";
 import { Match } from "./match";
@@ -62,6 +63,7 @@ let seed: number;
 let gate: StartGate;
 let planets: Planet[] = [];
 let hole: BlackHole | undefined;
+let fuel: FuelField | undefined;
 let result = ""; // shown once someone finds the hole
 let resultLeft = 0;
 
@@ -79,9 +81,12 @@ function startLevel() {
   const plan = generateLevel(seed, match.level);
   planets = plan.planets.map((p) => createPlanet(p.position, p.radius, p.gm, p.color));
   hole = new BlackHole(plan);
-  scene.add(hole.mesh, ...planets.map((planet) => planet.mesh));
+  // Its own seed, so changing the fuel never changes the planets.
+  if (fuel) scene.remove(fuel.group); // canisters share their shape: keep it
+  fuel = new FuelField(seed + match.level * 104729, planets, hole);
+  scene.add(hole.mesh, fuel.group, ...planets.map((planet) => planet.mesh));
 
-  for (const player of players) player.respawn();
+  for (const player of players) player.startLevel();
   for (const map of maps) map.clear(); // a crash keeps the map; a new level doesn't
   gate = new StartGate();
   result = "";
@@ -131,6 +136,13 @@ function showScore() {
   setText("level", `Level ${match.level}`);
 }
 
+const fuelBars = [byId("fuel-1"), byId("fuel-2")];
+function showFuel(player: number, fuel: number) {
+  const bar = fuelBars[player];
+  bar.style.transform = `scaleX(${fuel})`;
+  bar.classList.toggle("low", fuel < 0.25);
+}
+
 // ---- Drawing ----
 
 function resize() {
@@ -174,13 +186,22 @@ function update(dt: number) {
 
   const flying = gate.started && !result;
   const target = hole!;
-  if (flying) target.update(dt);
+  const field = fuel!;
+  if (flying) {
+    target.update(dt);
+    field.update(dt);
+  }
 
   // Everyone moves before we look for a finder, so player 1 has no advantage.
   const found = players.map((player) => player.update(planets, target, flying, dt));
-  players.forEach(({ ship }, i) => {
-    if (flying) maps[i].explore(ship.position, target.gm, planets);
-    maps[i].draw(ship);
+  if (flying) {
+    const collected = field.collect(players.map((player) => player.ship.position));
+    players.forEach((player, i) => player.collect(collected[i]));
+  }
+  players.forEach(({ ship, fuel }, i) => {
+    if (flying) maps[i].explore(ship.position, target.gm, planets, field.canisters);
+    maps[i].draw(ship, field.canisters);
+    showFuel(i, fuel);
   });
   if (found.includes(true)) {
     const distance = (i: number) =>

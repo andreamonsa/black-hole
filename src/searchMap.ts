@@ -26,6 +26,7 @@ export class SearchMap {
   /** The explored area, kept apart so we only ever add to it. */
   private readonly explored: CanvasRenderingContext2D;
   private readonly found = new Set<Planet>();
+  private readonly foundFuel = new Set<THREE.Object3D>();
 
   constructor(canvas: HTMLCanvasElement, private readonly color: string) {
     canvas.width = canvas.height = SIZE;
@@ -38,20 +39,26 @@ export class SearchMap {
   clear() {
     this.explored.clearRect(0, 0, SIZE, SIZE);
     this.found.clear();
+    this.foundFuel.clear();
   }
 
   /** Adds everything the ship can check from where it is now. */
-  explore(ship: THREE.Vector3, holeGm: number, planets: Planet[]) {
+  explore(
+    ship: THREE.Vector3,
+    holeGm: number,
+    planets: Planet[],
+    canisters: THREE.Object3D[],
+  ) {
     const radius = checkedRadius(ship.y, reachFrom(ship, holeGm, planets));
     this.explored.fillStyle = this.color;
     circle(this.explored, ship, radius);
-    for (const planet of planets) {
-      const { x, z } = planet.position;
-      if (Math.hypot(x - ship.x, z - ship.z) < radius) this.found.add(planet);
-    }
+    const inside = ({ position }: { position: THREE.Vector3 }) =>
+      Math.hypot(position.x - ship.x, position.z - ship.z) < radius;
+    for (const planet of planets) if (inside(planet)) this.found.add(planet);
+    for (const c of canisters) if (inside(c)) this.foundFuel.add(c);
   }
 
-  draw(ship: THREE.Object3D) {
+  draw(ship: THREE.Object3D, canisters: THREE.Object3D[]) {
     const { picture } = this;
     picture.clearRect(0, 0, SIZE, SIZE);
 
@@ -69,6 +76,10 @@ export class SearchMap {
     for (const planet of this.found) {
       picture.fillStyle = planet.color;
       circle(picture, planet.position, planet.radius);
+    }
+    picture.fillStyle = "#5dff9b";
+    for (const canister of canisters) {
+      if (this.foundFuel.has(canister)) circle(picture, canister.position, 11);
     }
     picture.strokeStyle = "#c9d1e6"; // the start, where crashes send you back
     picture.lineWidth = 2;

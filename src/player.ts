@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Controls, Stick } from "./stick";
 import type { BlackHole } from "./blackHole";
 import { Dust } from "./dust";
+import { availablePush, burn, refill } from "./fuel";
 import { MAP_HEIGHT, MAP_RADIUS } from "./level";
 import { brakeFrom, keepInside, move, thrustFrom, touches, type Moving } from "./movement";
 import type { Planet } from "./planet";
@@ -36,6 +37,8 @@ export class Player {
   /** What this player should be told, or an empty text. */
   notice = "";
   readonly dust: Dust;
+  /** From 0 (empty) to 1 (full). */
+  fuel = 1;
   private crashNotice = 0;
   private readonly view = new View();
   private readonly flight: Moving;
@@ -71,7 +74,8 @@ export class Player {
   }
 
   private fly(planets: Planet[], hole: BlackHole, dt: number): boolean {
-    const stick = this.controls.thrust();
+    const stick = availablePush(this.controls.thrust(), this.fuel);
+    this.fuel = burn(this.fuel, stick, dt);
     const thrust = thrustFrom(stick, this.ship.quaternion);
     const bodies = [...planets, hole];
     this.crashNotice -= dt;
@@ -88,7 +92,10 @@ export class Player {
       }
       atEdge = keepInside(this.flight, EDGE, CEILING);
     }
-    this.notice = this.crashNotice > 0 ? "Crashed" : atEdge ? "Edge of the map" : "";
+    if (this.crashNotice > 0) this.notice = "Crashed";
+    else if (atEdge) this.notice = "Edge of the map";
+    else if (this.fuel === 0) this.notice = "Out of fuel: emergency engine";
+    else this.notice = "";
     return false;
   }
 
@@ -102,8 +109,17 @@ export class Player {
     rotation.z = ease(rotation.z, -look.x * BANK);
   }
 
-  /** Back to the start, standing still. */
-  respawn() {
+  collect(canisters: number) {
+    for (let i = 0; i < canisters; i++) this.fuel = refill(this.fuel);
+  }
+
+  startLevel() {
+    this.fuel = 1;
+    this.respawn();
+  }
+
+  /** Back to the start, standing still. A crash doesn't change the fuel. */
+  private respawn() {
     this.notice = "";
     this.crashNotice = 0;
     this.flight.position.copy(this.start);

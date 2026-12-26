@@ -23,12 +23,19 @@
       .p1 { color: #5aa9ff; }
       .p2 { color: #ffd24d; }
       .notice {
-        position: fixed; bottom: 32px; width: 50%; text-align: center;
+        position: fixed; bottom: 42px; width: 50%; text-align: center;
         color: #ff9d8a; font: 600 20px -apple-system, system-ui, sans-serif;
         text-shadow: 0 0 6px #000;
       }
       #notice-1 { left: 0; }
       #notice-2 { right: 0; }
+      .fuel {
+        position: fixed; bottom: 20px; width: 200px; height: 10px;
+        margin-left: -101px; border: 1px solid #c9d1e6; border-radius: 6px;
+        overflow: hidden; background: rgba(8, 12, 26, 0.7);
+      }
+      .fuel div { height: 100%; background: #5dff9b; transform-origin: left; }
+      .fuel div.low { background: #ff6b5a; }
       .map {
         position: fixed; top: 16px; width: 220px; height: 220px;
       }
@@ -53,6 +60,8 @@
     <div id="message"></div>
     <canvas class="map" id="map-1"></canvas>
     <canvas class="map" id="map-2"></canvas>
+    <div class="fuel" style="left: 25%"><div id="fuel-1"></div></div>
+    <div class="fuel" style="left: 75%"><div id="fuel-2"></div></div>
     <div class="notice" id="notice-1"></div>
     <div class="notice" id="notice-2"></div>
     <div class="join" id="join-1" hidden><canvas></canvas>Player 1: scan to play</div>

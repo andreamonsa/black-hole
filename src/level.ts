@@ -132,7 +132,7 @@ function placePlanets(random: Random, count: number): PlanetPlan[] {
 }
 
 /** Evenly spread over the disc. Without sqrt, points would crowd the centre. */
-function randomPlace(random: Random): Vector3 {
+export function randomPlace(random: Random): Vector3 {
   const angle = 2 * Math.PI * random();
   const distance = MAP_RADIUS * 0.9 * Math.sqrt(random());
   return new Vector3(
