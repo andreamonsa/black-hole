@@ -1,23 +1,16 @@
 import * as THREE from "three";
-import { readLook, readThrust } from "./keyboard";
-import { hasCrashed, move, thrustFrom } from "./movement";
+import { player1Keys, player2Keys } from "./keyboard";
+import { listenToPhones, PhoneControls, phoneOrKeys } from "./phones";
 import { createPlanet } from "./planet";
-import { createShip } from "./ship";
+import { Player } from "./player";
+import { showQrCodes } from "./qr";
 import { createStars } from "./stars";
-import { View } from "./view";
+import { sideBySideStart } from "./start";
 
 // The three things every 3D program needs:
-// a scene (what exists), a camera (where we look from),
+// a scene (what exists), a camera (where we look from; one per player),
 // and a renderer (what turns the two into pixels).
 const scene = new THREE.Scene();
-
-const camera = new THREE.PerspectiveCamera(
-  60, // vertical field of view, in degrees
-  1, // aspect ratio, set properly in resize()
-  0.1, // anything closer than this isn't drawn
-  5000, // anything farther than this isn't drawn
-);
-
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 document.body.appendChild(renderer.domElement);
 
@@ -28,41 +21,47 @@ const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.position.set(1, 0.6, 0.8);
 scene.add(sun, new THREE.AmbientLight(0x8899ff, 0.3));
 
-const planet = createPlanet(new THREE.Vector3(35, 5, -120), 25, 50000, 0xc9713f);
+const planet = createPlanet(new THREE.Vector3(-20, 5, -120), 25, 50000, 0xc9713f);
 scene.add(planet.mesh);
 
-const ship = createShip(0xe8ecf5);
-scene.add(ship);
-const view = new View();
+const [leftStart, rightStart] = sideBySideStart(new THREE.Vector3(), planet, 6);
+// The phones steer; the keyboard stays as a backup.
+const phones = [new PhoneControls(), new PhoneControls()];
+listenToPhones(phones, showQrCodes);
 
-// Start by flying sideways, at the speed that gives a circular orbit:
-// speed = sqrt(gm / distance). Slower falls closer, faster swings farther out.
-const toPlanet = planet.position.clone().sub(ship.position);
-const orbitSpeed = Math.sqrt(planet.gm / toPlanet.length());
-const startPosition = ship.position.clone();
-const startVelocity = new THREE.Vector3(0, 1, 0)
-  .cross(toPlanet)
-  .normalize()
-  .multiplyScalar(orbitSpeed);
-const flight = { position: ship.position, velocity: startVelocity.clone() };
-
-function respawn() {
-  flight.position.copy(startPosition);
-  flight.velocity.copy(startVelocity); // or it would keep its crash speed
-  view.reset();
-  view.aim(ship);
-}
+const players = [
+  new Player(0x5aa9ff, phoneOrKeys(phones[0], player1Keys), leftStart), // blue, left half
+  new Player(0xffd24d, phoneOrKeys(phones[1], player2Keys), rightStart), // yellow, right half
+];
+for (const player of players) scene.add(player.ship);
 
 function resize() {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
   // Retina screens have several real pixels per CSS pixel. We cap it at 2
   // because the cost grows with the square of this number.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+
+  for (const { camera } of players) {
+    // Each camera fills only its share of the width, or things look stretched.
+    camera.aspect = window.innerWidth / players.length / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
 }
 window.addEventListener("resize", resize);
 resize();
+
+/** Draws the same scene once per player, each in their own part of the screen. */
+function render() {
+  const width = window.innerWidth / players.length;
+  const height = window.innerHeight;
+
+  renderer.setScissorTest(true);
+  players.forEach((player, i) => {
+    renderer.setViewport(i * width, 0, width, height); // where to draw
+    renderer.setScissor(i * width, 0, width, height); // don't touch the rest
+    renderer.render(scene, player.camera);
+  });
+}
 
 let previousTime: number | undefined;
 
@@ -73,11 +72,7 @@ renderer.setAnimationLoop((now) => {
   // After a pause (say, a hidden tab) avoid one enormous jump.
   const dt = Math.min(elapsed, 0.1);
 
-  view.turn(readLook(), dt);
-  view.aim(ship);
-  move(flight, [planet], thrustFrom(readThrust(), ship.quaternion), dt);
-  if (hasCrashed(flight, [planet])) respawn();
-  view.follow(ship, camera);
-
-  renderer.render(scene, camera);
+  // Move everyone first, then draw, so both halves show the same moment.
+  for (const player of players) player.update([planet], dt);
+  render();
 });

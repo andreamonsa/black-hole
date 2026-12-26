@@ -1,12 +1,4 @@
-/**
- * One stick, as two numbers from -1 to 1.
- * The iPhone will send the same numbers later, so the rest of the game won't
- * need to know which device they came from.
- */
-export interface Stick {
-  x: number; // -1 = left, 1 = right
-  y: number; // -1 = down/back, 1 = up/forward
-}
+import type { Controls, Stick } from "./stick";
 
 const pressed = new Set<string>();
 window.addEventListener("keydown", (event) => {
@@ -20,12 +12,19 @@ window.addEventListener("blur", () => pressed.clear());
 const axis = (negative: string, positive: string) =>
   Number(pressed.has(positive)) - Number(pressed.has(negative));
 
-/** Right stick: where to look. */
-export function readLook(): Stick {
-  return { x: axis("ArrowLeft", "ArrowRight"), y: axis("ArrowDown", "ArrowUp") };
-}
+/** A stick made of four keys, listed as up, left, down, right. */
+const keyStick =
+  (up: string, left: string, down: string, right: string) => (): Stick => ({
+    x: axis(left, right),
+    y: axis(down, up),
+  });
 
-/** Left stick: where to push the ship. */
-export function readThrust(): Stick {
-  return { x: axis("KeyA", "KeyD"), y: axis("KeyS", "KeyW") };
-}
+// Player 1 gets the left half of the keyboard, player 2 the right half.
+export const player1Keys: Controls = {
+  thrust: keyStick("KeyW", "KeyA", "KeyS", "KeyD"),
+  look: keyStick("KeyT", "KeyF", "KeyG", "KeyH"),
+};
+export const player2Keys: Controls = {
+  thrust: keyStick("KeyI", "KeyJ", "KeyK", "KeyL"),
+  look: keyStick("ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"),
+};

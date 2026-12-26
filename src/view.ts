@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Stick } from "./keyboard";
+import type { Stick } from "./stick";
 
 const TURN_SPEED = 1.5; // radians per second
 const MAX_PITCH = THREE.MathUtils.degToRad(80); // stop before straight up/down

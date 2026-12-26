@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Black Hole controller</title>
+    <style>
+      :root { --player: #8892b0; }
+      html, body {
+        position: fixed; inset: 0; margin: 0; overflow: hidden;
+        background: #05070f; color: #c9d1e6;
+        font: 15px -apple-system, system-ui, sans-serif;
+        /* Stop Safari from scrolling, zooming or selecting text. */
+        touch-action: none; user-select: none; -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #status {
+        position: fixed; left: 0; right: 0; text-align: center;
+        top: calc(env(safe-area-inset-top) + 12px);
+      }
+      #status b { color: var(--player); }
+      .half {
+        position: fixed; top: 0; bottom: 0; width: 50%;
+        display: grid; place-items: center; color: #59627e;
+      }
+      #left { left: 0; border-right: 1px solid #1c2338; box-sizing: border-box; }
+      #right { right: 0; }
+      .stick {
+        position: fixed; width: 140px; height: 140px; margin: -70px 0 0 -70px;
+        border: 2px solid var(--player); border-radius: 50%;
+        box-sizing: border-box; pointer-events: none;
+      }
+      .stick[hidden] { display: none; }
+      .knob {
+        position: absolute; left: 50%; top: 50%; width: 60px; height: 60px;
+        margin: -30px 0 0 -30px; border-radius: 50%; background: var(--player);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="half" id="left">Move</div>
+    <div class="half" id="right">Look</div>
+    <div class="stick" id="thrust-stick" hidden><div class="knob"></div></div>
+    <div class="stick" id="look-stick" hidden><div class="knob"></div></div>
+    <div id="status"></div>
+    <script type="module" src="/src/controller/main.ts"></script>
+  </body>
+</html>

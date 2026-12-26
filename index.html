@@ -7,9 +7,22 @@
     <style>
       body { margin: 0; overflow: hidden; background: #000; }
       canvas { display: block; }
+      /* The line between the two players' views. */
+      #divider { position: fixed; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: #39415a; }
+      .join {
+        position: fixed; top: 16px; width: 170px; text-align: center;
+        color: #c9d1e6; font: 14px -apple-system, system-ui, sans-serif;
+      }
+      .join[hidden] { display: none; }
+      .join canvas { border-radius: 8px; margin-bottom: 6px; }
+      #join-1 { left: 16px; }
+      #join-2 { right: 16px; }
     </style>
   </head>
   <body>
+    <div id="divider"></div>
+    <div class="join" id="join-1" hidden><canvas></canvas>Player 1: scan to play</div>
+    <div class="join" id="join-2" hidden><canvas></canvas>Player 2: scan to play</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

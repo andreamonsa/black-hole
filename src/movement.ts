@@ -1,6 +1,6 @@
 import { Vector3, type Quaternion } from "three";
 import { gravityAt, type Body } from "./gravity";
-import type { Stick } from "./keyboard";
+import type { Stick } from "./stick";
 
 const ENGINE_POWER = 12; // acceleration at full thrust
 const SHIP_RADIUS = 1.5;
